@@ -17,7 +17,6 @@ var hud: Control
 var overlay: ColorRect
 var pause_button: Button
 var reticle: Control
-var previous_view: TextureRect
 var health_text: Label
 var hp_bar: ProgressBar
 var score_text: Label
@@ -174,20 +173,8 @@ func _build_hud() -> void:
 	reticle.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay = ColorRect.new()
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	previous_view = TextureRect.new()
-	previous_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	previous_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(previous_view)
-	previous_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-func capture_view() -> void:
-	if DisplayServer.get_name() == "headless" or page != "play":
-		return
-	var image := get_viewport().get_texture().get_image()
-	if image != null and not image.is_empty():
-		previous_view.texture = ImageTexture.create_from_image(image)
 
 func blocks_movement() -> bool:
 	return pause_button.visible and pause_button.get_global_rect().grow(9).has_point(root.get_global_mouse_position())
@@ -210,11 +197,8 @@ func refresh() -> void:
 	pause_button.text = "Release RMB" if game.scoped else "Pause"
 	pause_button.disabled = game.scoped
 	notice_text.text = game.feedback if game.feedback_time > 0 else ""
-	var flash: float = game.transition / 0.18
-	previous_view.modulate.a = flash * flash
-	previous_view.visible = flash > 0
-	if flash <= 0:
-		previous_view.texture = null
+	# No synchronous GPU readback on RMB transitions.
+	var flash: float = clampf(game.transition / 0.07, 0.0, 1.0)
 	var damage: float = game.damage_flash / 0.32
 	overlay.color = Color(0.82, 0.1, 0.35, damage * 0.24) if damage > flash else Color(0.11, 0.65, 0.88, flash * 0.25)
 
