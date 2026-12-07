@@ -10,7 +10,7 @@ The V0.1.7 development branch is not a verified release. Use the previous stable
 
 Extract `MR-CURSOR-V0.1.5-Windows.zip` and launch `MR.CURSOR.exe`. The Windows x64 release is standalone with embedded game data. It runs offline and is silent.
 
-**Run flow** · Play → choose a survivor → choose an arena → Deploy → survive as long as possible. Defeating any enemy earns 100 points. Enemies continue arriving as the run progresses. Recover health at the glowing cyan med stations. At zero health, the defeat screen shows your score. Restart reuses the selected survivor and arena and resets the run.
+**Run flow** · Play → choose a survivor → choose an arena → Deploy → defeat ten regular enemies (100 points each) → defeat the arena boss → mission complete. Regular spawning stops at 1,000 points; existing enemies remain. Boss victory awards 1,000 bonus points and ends the run. Green med stations automatically restore up to 36 health when approached in overhead mode within two units and with clear line of sight. Stations recharge in 14 seconds; one is at deployment. At zero health, the defeat screen shows your score. Restart resets the run.
 
 | Mouse input | Overhead exploration | First-person scope |
 | --- | --- | --- |
@@ -51,11 +51,13 @@ Choose a map independently of your survivor. The locations below are the four pl
 | Quarantine Ward | Triage lanes, barricades, and decontamination hall | Zombies swarm at melee range and fall in one hit. |
 | Hollow Rift | Stone ruins, resonance ring, and crystalline vault | Rift monsters take three hits and have longer melee reach. |
 
+Bosses: Sentinel Prime (14 HP), Void Commander (16 HP), The Mutant (12 HP), Rift Titan (18 HP). The HUD displays mission progress, boss health and the nearest available med station. Bosses are larger variants of their faction with stronger attacks; final authored boss meshes are planned.
+
 Some interiors hide their roofs when you enter in overhead view. The selection screens show live models of the survivors and enemies and a preview of each arena. The illustrated startup splash also appears during deployment, with the selected map name and an activity indicator.
 
 ## Renaissance visual direction
 
-The first Digital District art pass introduces original world-space weathered surfaces, warm directional light, muted decorative neon, wind-swaying perimeter growth, folded litter and shared survivor textile materials. Navigation, collision geometry, combat, controls and other arena layouts are preserved. This is a foundation, not a finished art overhaul; modeled and rigged character meshes and authored environment meshes are still planned.
+The first Digital District art pass introduces original world-space weathered surfaces, warm directional light, muted decorative neon, wind-swaying perimeter growth, folded litter and shared survivor textile materials. The art pass preserves existing navigation, collision geometry and other arena layouts; the mission update adds finite boss progression and more visible healing. This is a foundation, not a finished art overhaul; modeled and rigged character meshes and authored environment meshes are still planned.
 
 ## Development handoff
 
