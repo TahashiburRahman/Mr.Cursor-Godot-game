@@ -102,19 +102,19 @@ func _build_lighting() -> void:
 	var atmosphere := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#313944")
+	environment.background_color = Color("#313944") if _use_worn_surfaces else Color("#17243a")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#b7c3d1")
-	environment.ambient_light_energy = 0.58
+	environment.ambient_light_color = Color("#b7c3d1") if _use_worn_surfaces else Color("#bdcdff")
+	environment.ambient_light_energy = 0.58 if _use_worn_surfaces else 0.68
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("#414955")
-	environment.fog_density = 0.016
+	environment.fog_light_color = Color("#414955") if _use_worn_surfaces else Color("#293a59")
+	environment.fog_density = 0.016 if _use_worn_surfaces else 0.011
 	atmosphere.environment = environment
 	add_child(atmosphere)
 	var moon := DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-39, -33, 0)
-	moon.light_color = Color("#f6dfbd")
-	moon.light_energy = 1.12
+	moon.rotation_degrees = Vector3(-39, -33, 0) if _use_worn_surfaces else Vector3(-58, -27, 0)
+	moon.light_color = Color("#f6dfbd") if _use_worn_surfaces else Color("#e1eaff")
+	moon.light_energy = 1.12 if _use_worn_surfaces else 0.82
 	moon.shadow_enabled = true
 	moon.add_to_group("district_shadows")
 	moon.directional_shadow_max_distance = 58.0
