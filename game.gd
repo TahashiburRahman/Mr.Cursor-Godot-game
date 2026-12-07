@@ -239,8 +239,9 @@ func _input(event: InputEvent) -> void:
 		pitch = clampf(pitch - event.screen_relative.y * 0.0024 * look_sensitivity, -1.22, 1.22)
 		return
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_RIGHT and (scoped or event.pressed):
-			_set_scope(event.pressed)
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			if scoped != event.pressed:
+				_set_scope(event.pressed)
 			get_viewport().set_input_as_handled()
 		elif scoped and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 			_fire()
@@ -267,12 +268,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func _set_scope(enabled: bool) -> void:
 	if not is_instance_valid(player):
 		return
-	if scoped != enabled:
-		ui.capture_view()
 	if enabled:
 		yaw = player.rotation.y
 		pitch = 0
 		_face_nearest_bot()
+		player.rotation.y = yaw
 		scope.position = player.position + Vector3.UP * 1.54
 		scope.rotation = Vector3(pitch, yaw, 0)
 		scope.make_current()
@@ -313,7 +313,7 @@ func _physics_process(delta: float) -> void:
 	if state != "play":
 		if state == "defeat":
 			defeat_time += delta
-			Models.animate(avatar, "defeat", elapsed, minf(defeat_time / 0.46, 1.0))
+			Models.animate(avatar, "defeat", elapsed, minf(defeat_time / 0.46, 1.0), delta)
 			elapsed += delta
 		ui.refresh()
 		return
@@ -356,6 +356,7 @@ func _move_player(delta: float) -> void:
 	var animation := "idle"
 	if scoped:
 		player.rotation.y = yaw
+		animation = "aim"
 	elif transition <= 0:
 		if motion_lock and get_viewport().get_mouse_position().distance_to(lock_origin) > 12:
 			motion_lock = false
@@ -375,9 +376,9 @@ func _move_player(delta: float) -> void:
 			player.rotation.y = lerp_angle(player.rotation.y, angle, 1.0 - exp(-14 * delta))
 	player.velocity = player.velocity.lerp(desired, 1.0 - exp(-21 * delta))
 	player.move_and_slide()
-	if fire_timer > 0:
+	if scoped and fire_timer > 0:
 		animation = "fire"
-	Models.animate(avatar, animation, elapsed, fire_timer / 0.2 if animation == "fire" else minf(1.0, player.velocity.length() / 4.0))
+	Models.animate(avatar, animation, elapsed, fire_timer / 0.2 if animation == "fire" else minf(1.0, player.velocity.length() / 4.0), delta)
 
 func _body(layer: int, mask: int, radius: float, height: float) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
@@ -503,7 +504,7 @@ func _update_bots(delta: float) -> void:
 					_damage(active_map.damage)
 					if state != "play":
 						return
-		Models.animate(bot.model, "walk" if moving else "idle", elapsed, 0.7)
+		Models.animate(bot.model, "walk" if moving else "idle", elapsed, 0.7, delta)
 
 func _update_bolts(delta: float) -> void:
 	for i in range(bolts.size() - 1, -1, -1):
@@ -685,6 +686,23 @@ func _smoke_test() -> void:
 	_expect(not bolts.is_empty(), "left mouse launches energy projectile")
 	_test_mouse(MOUSE_BUTTON_RIGHT, false)
 	_expect(not scoped and overhead.current and avatar.visible and motion_lock, "release restores 2D and movement lock")
+	for index in Roster.CHARACTERS.size():
+		var fixture := Roster.character(index)
+		Models.animate(fixture, "idle", 0.0, 0.0)
+		var arm := fixture.get_node("Body/ArmR") as Node3D
+		var before := arm.rotation.x
+		Models.animate(fixture, "aim", 0.0, 0.0, 1.0 / 60.0)
+		var blended := arm.rotation.x
+		Models.animate(fixture, "aim", 0.0, 0.0)
+		var target := arm.rotation.x
+		_expect(absf(blended - before) > 0.001 and absf(blended - target) > 0.001,
+			"aim pose blends for " + str(Roster.CHARACTERS[index].name))
+		Models.animate(fixture, "walk", 0.0, 1.0, 1.0 / 60.0)
+		var phase := float(fixture.get_meta("gait_phase"))
+		Models.animate(fixture, "run", 100.0, 1.0, 1.0 / 60.0)
+		_expect(is_equal_approx(float(fixture.get_meta("gait_phase")), fposmod(phase + 13.0 / 60.0, TAU)),
+			"walk/run phase continuity for " + str(Roster.CHARACTERS[index].name))
+		fixture.free()
 	_spawn_bot()
 	var bot: CharacterBody3D = bots[0].body
 	_hit_bot(bot)

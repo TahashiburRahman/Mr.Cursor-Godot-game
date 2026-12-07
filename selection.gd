@@ -223,9 +223,9 @@ func _show_preview(index: int, accent: Color) -> void:
 	if choose_character:
 		_add_studio(exhibit, accent)
 		preview.msaa_3d = Viewport.MSAA_2X if ui.graphics == 1 else Viewport.MSAA_DISABLED
-		camera.size = 2.17
+		camera.size = 2.45
 		camera.position = Vector3(0.83, 1.53, -5.0)
-		camera.look_at(Vector3(0.0, 0.89, 0.0))
+		camera.look_at(Vector3(0.0, 0.98, 0.0))
 		figure = Roster.character(index)
 		exhibit.add_child(figure)
 		preview.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
@@ -286,11 +286,9 @@ func _add_studio(stage: Node3D, accent: Color) -> void:
 	platform.height = 0.11 if choose_character else 0.18
 	platform.radial_segments = 48
 	_stage_mesh(stage, platform, Vector3(0, -platform.height * 0.5, 0), Color("#434441") if choose_character else Color("#273b58"))
-	if choose_character:
-		return
 	var ring := TorusMesh.new()
-	ring.inner_radius = 0.99
-	ring.outer_radius = 1.02
+	ring.inner_radius = 0.60 if choose_character else 0.99
+	ring.outer_radius = 0.65 if choose_character else 1.02
 	_stage_mesh(stage, ring, Vector3(0, 0.005, 0), accent, true)
 
 func _stage_mesh(stage: Node3D, shape: Mesh, at: Vector3, tint: Color, glow := false) -> void:
@@ -310,7 +308,7 @@ func _process(delta: float) -> void:
 		return
 	clock += delta
 	model.rotation.y = sin(clock * 0.75) * (0.54 if choose_character else 0.35) - (0.13 if choose_character else 0.0)
-	Models.animate(model, "idle", clock, 0.0)
+	Models.animate(model, "idle", clock, 0.0, delta)
 
 func _back() -> void:
 	ui.show_page("menu" if choose_character else "characters")
