@@ -19,3 +19,15 @@ Branch: `fix/animation-switch-roster`. Source changes only; no new executable or
 - Twenty added smoke assertions for pose blending and gait phase. Existing 44 assertions retained.
 - Pending: Godot runtime smoke test, rendered scope switching and roster review, collision/visual scale review, Windows export, silhouette lineup and triangle budget verification.
 - Build artifacts are ignored by Git; the execution sandbox lacks Godot and Wine and cannot clone via network. Existing V0.1.5 test report applies only to the previous release.
+
+## V0.1.6 baseline
+
+Main was merged and tagged `v0.1.6` at `0bd7cf5`. The owner reported completion of smoke and visual tests and exported a Windows build; raw smoke logs are not attached to this repository. This remains the rollback checkpoint.
+
+## V0.1.7 — Project Renaissance (in development)
+
+- Initial Digital District art pass: weathered world-space surfaces, warmer shadows, reduced decorative neon, batched windblown overgrowth and litter; no new colliders.
+- Shared survivor material cache replaces duplicate material allocation and adds a small original fabric texture to base clothing.
+- Source version and export path updated to 0.1.7. Added six regression assertions for decoration presence, batching, collision isolation and other arenas.
+- Pending: local import, smoke test, rendered inspection in both views, Windows export and performance measurements. No new runtime result is claimed.
+- Future: authored original GLB character and environment assets, Skeleton3D, AnimationTree and natural locomotion. Existing procedural geometry remains the fallback until replacement assets are verified.
