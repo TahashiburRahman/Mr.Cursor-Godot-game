@@ -1,6 +1,9 @@
 extends Node3D
 class_name District
 
+const WornSurface = preload("res://art/worn_surface.gdshader")
+const Dressing = preload("res://art/district_dressing.gd")
+
 const EDGE := 26.0
 const CLEARANCE := 0.62
 const CYAN := Color("#00e5ff")
@@ -25,9 +28,11 @@ var _interiors: Array[Rect2] = []
 var _roofs: Array[Node3D] = []
 var _materials: Dictionary = {}
 var _navigation := AStarGrid2D.new()
+var _use_worn_surfaces := false
 
 
 func _ready() -> void:
+	_use_worn_surfaces = true
 	_build_lighting()
 	_build_streets()
 	_build_facility(Vector3(-13, 0, -9), "DATA EXCHANGE", "01  /  SERVER HALL", CYAN)
@@ -35,6 +40,10 @@ func _ready() -> void:
 	_build_loading_bay(-1.0, CYAN)
 	_build_loading_bay(1.0, VIOLET)
 	_build_navigation()
+	var dressing := Dressing.new()
+	dressing.name = "RenaissanceDressing"
+	add_child(dressing)
+	dressing.build()
 
 
 func update_roofs(player_position: Vector3) -> void:
@@ -93,19 +102,19 @@ func _build_lighting() -> void:
 	var atmosphere := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#17243a")
+	environment.background_color = Color("#313944")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#bdcdff")
-	environment.ambient_light_energy = 0.68
+	environment.ambient_light_color = Color("#b7c3d1")
+	environment.ambient_light_energy = 0.58
 	environment.fog_enabled = true
-	environment.fog_light_color = Color("#293a59")
-	environment.fog_density = 0.011
+	environment.fog_light_color = Color("#414955")
+	environment.fog_density = 0.016
 	atmosphere.environment = environment
 	add_child(atmosphere)
 	var moon := DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-58, -27, 0)
-	moon.light_color = Color("#e1eaff")
-	moon.light_energy = 0.82
+	moon.rotation_degrees = Vector3(-39, -33, 0)
+	moon.light_color = Color("#f6dfbd")
+	moon.light_energy = 1.12
 	moon.shadow_enabled = true
 	moon.add_to_group("district_shadows")
 	moon.directional_shadow_max_distance = 58.0
@@ -119,8 +128,8 @@ func _build_streets() -> void:
 	_box(self, Vector3(0, 0.014, 14), Vector3(12, 0.028, 12), GRAPHITE)
 	for side in [-1.0, 1.0]:
 		_box(self, Vector3(3.6 * side, 0.014, -12), Vector3(0.055, 0.027, 21), STEEL)
-		_box(self, Vector3(6 * side, 0.031, 14), Vector3(0.055, 0.028, 12), CYAN, 0.6)
-		_box(self, Vector3(0, 0.031, 14 + 6 * side), Vector3(12, 0.028, 0.055), CYAN, 0.6)
+		_box(self, Vector3(6 * side, 0.031, 14), Vector3(0.055, 0.028, 12), Color("#6f9696"))
+		_box(self, Vector3(0, 0.031, 14 + 6 * side), Vector3(12, 0.028, 0.055), Color("#6f9696"))
 		_box(self, Vector3(13 * side, 0.02, 0.5), Vector3(15, 0.04, 1.8), SHALE)
 		for x_index in range(4, 24, 3):
 			_box(self, Vector3(float(x_index) * side, 0.02, 4), Vector3(1.1, 0.024, 0.06), STEEL)
@@ -129,7 +138,7 @@ func _build_streets() -> void:
 				Vector3(0.36, 0.015, 0.34), STEEL)
 		_boundary_panel(Vector3(side * EDGE, 1.25, 0), Vector3(0.5, 2.5, 52))
 		_boundary_panel(Vector3(0, 1.25, side * EDGE), Vector3(52, 2.5, 0.5))
-		_box(self, Vector3(side * 25.72, 2.31, 0), Vector3(0.06, 0.065, 51.2), VIOLET, 0.75)
+		_box(self, Vector3(side * 25.72, 2.31, 0), Vector3(0.06, 0.065, 51.2), Color("#5d6175"), 0.0)
 		_box(self, Vector3(0, 2.31, side * 25.72), Vector3(51.2, 0.065, 0.06), VIOLET, 0.75)
 	for z_index in range(-23, 0, 3):
 		_box(self, Vector3(0, 0.013, float(z_index)), Vector3(0.08, 0.02, 1.05), STEEL)
@@ -159,8 +168,8 @@ func _streetlight(position: Vector3) -> void:
 	_solid(self, position + Vector3.UP * 0.2, Vector3(0.65, 0.4, 0.65), DARK)
 	_box(self, position + Vector3.UP * 1.72, Vector3(0.21, 3.42, 0.24), SHALE)
 	_box(self, position + Vector3.UP * 3.45, Vector3(0.90, 0.19, 0.55), GRAPHITE)
-	_box(self, position + Vector3.UP * 3.34, Vector3(0.72, 0.055, 0.43), CYAN, 1.1)
-	_light(self, position + Vector3.UP * 3.1, CYAN, 0.6, 7.0)
+	_box(self, position + Vector3.UP * 3.34, Vector3(0.72, 0.055, 0.43), AMBER, 0.75)
+	_light(self, position + Vector3.UP * 3.1, AMBER, 0.75, 7.0)
 
 
 func _build_facility(center: Vector3, title: String, caption: String, accent: Color) -> void:
@@ -320,15 +329,24 @@ func _box(parent: Node3D, position: Vector3, size: Vector3, color: Color, emissi
 	return instance
 
 
-func _material(color: Color, emission: float) -> StandardMaterial3D:
-	var key := [color, emission]
+func _material(color: Color, emission: float) -> Material:
+	# Only the Digital District gets this art pass; other arenas retain their original finish.
+	var worn := _use_worn_surfaces and emission <= 0.0
+	var key := [color, emission, worn]
 	if not _materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = 0.82
-		if emission > 0:
-			material.emission_enabled = true
-			material.emission = color
-			material.emission_energy_multiplier = emission
-		_materials[key] = material
+		if worn:
+			var finish := ShaderMaterial.new()
+			finish.shader = WornSurface
+			finish.set_shader_parameter("tint", color)
+			finish.set_shader_parameter("wear_strength", 0.68)
+			_materials[key] = finish
+		else:
+			var material := StandardMaterial3D.new()
+			material.albedo_color = color
+			material.roughness = 0.82
+			if emission > 0.0:
+				material.emission_enabled = true
+				material.emission = color
+				material.emission_energy_multiplier = emission
+			_materials[key] = material
 	return _materials[key]
