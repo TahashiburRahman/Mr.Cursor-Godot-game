@@ -20,3 +20,7 @@ Executable SHA-256
 ```
 b2a324bd9bf6734dd85d08b574d0fc447dc79727126ba097b8aecb26dc82396b
 ```
+
+## V0.1.6 and V0.1.7
+
+V0.1.6: owner reported smoke and visual tests completed; export log showed packing completed. Raw test logs were not supplied here. V0.1.7: 70 assertions expected (44 baseline + 20 animation + 6 dressing); not executed in the assistant sandbox. Godot and Blender are unavailable there, and direct Git cloning fails DNS resolution. Verify the source and exported build locally before merging.
