@@ -1,5 +1,7 @@
 extends RefCounted
 
+const SurvivorMaterials = preload("res://art/survivor_materials.gd")
+
 const CHARACTERS = [
 	{"name": "Mr. Cursor", "role": "Courier", "region": "Dhaka, Bangladesh", "story": "When the power failed, he kept delivering messages between shelters. The hand-painted arrow on his jacket marks the old courier route.", "accent": Color("#36B7C3"), "jacket": Color("#244D61"), "pants": Color("#343A45")},
 	{"name": "Aiko Nakamura", "role": "Samurai", "region": "Kyoto, Japan", "story": "Aiko practiced traditional sword forms for years before the collapse. She still starts her mornings with those forms before guiding people through the old lanes.", "accent": Color("#E8C47B"), "jacket": Color("#633A79"), "pants": Color("#292E4A")},
@@ -189,11 +191,8 @@ static func _cylinder(parent: Node3D, at: Vector3, radius: float, height: float,
 
 static func _mesh(parent: Node3D, at: Vector3, shape: Mesh, color: Color) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.94
 	piece.mesh = shape
-	piece.material_override = material
+	piece.material_override = SurvivorMaterials.material(color)
 	parent.add_child(piece)
 	piece.position = at
 	return piece
