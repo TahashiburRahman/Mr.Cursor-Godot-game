@@ -5,6 +5,9 @@ const Models = preload("res://models.gd")
 const Survivor = preload("res://survivor_base.gd")
 const Gear = preload("res://survivor_gear.gd")
 const CHARACTERS = Gear.CHARACTERS
+# Whole-model proportions preserve attachment alignment and the shared joint hierarchy.
+const SHAPES = [Vector3(0.83, 1.10, 0.87), Vector3(0.91, 1.04, 0.91), Vector3(1.19, 1.09, 1.15), Vector3(1.02, 0.89, 1.09), Vector3(0.91, 0.97, 0.94), Vector3(0.98, 1.02, 0.95), Vector3(1.18, 0.86, 1.10), Vector3(1.09, 1.00, 1.18), Vector3(0.79, 0.93, 0.83), Vector3(1.04, 1.13, 1.07)]
+const IDLE_POSES = [Vector3(-0.06, 0.035, 0.12), Vector3(0.01, -0.035, -0.09), Vector3(-0.035, 0.02, 0.06), Vector3(-0.12, 0.06, -0.12), Vector3(0.025, -0.08, 0.16), Vector3(-0.015, 0.045, -0.05), Vector3(-0.07, -0.045, 0.09), Vector3(-0.045, 0.07, -0.15), Vector3(-0.085, -0.06, 0.18), Vector3(-0.02, 0.025, -0.07)]
 
 
 static func character(index: int) -> Node3D:
@@ -12,6 +15,8 @@ static func character(index: int) -> Node3D:
 	var outfit: Dictionary = CHARACTERS[variant]
 	var model := Survivor.build(variant, outfit)
 	Gear.dress(model, variant, outfit)
+	model.scale = SHAPES[variant]
+	model.set_meta("idle_pose", IDLE_POSES[variant])
 	return model
 
 
