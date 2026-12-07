@@ -658,6 +658,15 @@ func _smoke_test() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_expect(health == 100 and not scoped and overhead.current, "new run and overhead camera")
+	var dressing := district.get_node_or_null("RenaissanceDressing")
+	_expect(is_instance_valid(dressing), "Digital District has Renaissance dressing")
+	if is_instance_valid(dressing):
+		_expect(dressing.get_child_count() == 2 and dressing.get_node_or_null("WindblownOvergrowth") is MeshInstance3D
+			and dressing.get_node_or_null("FoldedStreetLitter") is MeshInstance3D, "dressing is batched into two meshes")
+		_expect(dressing.find_children("*", "CollisionObject3D", true, false).is_empty(), "dressing does not change collision")
+	else:
+		_expect(false, "dressing is batched into two meshes")
+		_expect(false, "dressing does not change collision")
 	var initial := player.position
 	var previous_zoom := map_size
 	_test_mouse(MOUSE_BUTTON_WHEEL_UP, true)
@@ -733,6 +742,7 @@ func _smoke_test() -> void:
 		_expect(loaded_map_index == index and active_map.kind == MAPS[index].kind
 			and district.spawn_points.size() > 0 and not pickups.is_empty()
 			and bots[0].hp == active_map.hp and is_instance_valid(avatar), "deploy and spawn " + str(active_map.faction))
+		_expect(district.get_node_or_null("RenaissanceDressing") == null, "other arena unaffected: " + str(active_map.name))
 	print("MR.CURSOR smoke: ", "FAIL" if smoke_failed else "PASS")
 	get_tree().quit(1 if smoke_failed else 0)
 
