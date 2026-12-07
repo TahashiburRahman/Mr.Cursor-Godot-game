@@ -2,9 +2,13 @@ config_version=5
 
 [application]
 config/name="MR.CURSOR"
-config/version="0.1.0"
+config/version="0.1.5"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
+boot_splash/image="res://loading_apocalypse.png"
+boot_splash/bg_color=Color(0.032, 0.044, 0.055, 1)
+boot_splash/stretch_mode=4
+boot_splash/minimum_display_time=800
 
 [display]
 window/size/viewport_width=1280

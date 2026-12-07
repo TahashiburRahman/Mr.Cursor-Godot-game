@@ -2,40 +2,6 @@ class_name Models
 extends RefCounted
 
 
-static func player() -> Node3D:
-	var model := Node3D.new()
-	var ink := _material("#131823")
-	var graphite := _material("#252d3d")
-	var edge := _material("#4b5870")
-	var cyan := _material("#00e5ff", 2.0)
-	var body := _joint(model, "Body", Vector3.ZERO)
-
-	_plate(body, Vector3(0, 0.88, 0), Vector3(0.39, 0.20, 0.27), ink, 0.06)
-	_plate(body, Vector3(0, 1.16, 0), Vector3(0.50, 0.43, 0.30), graphite, 0.09)
-	_plate(body, Vector3(0, 1.23, -0.12), Vector3(0.42, 0.22, 0.12), ink, 0.04)
-	_plate(body, Vector3(0, 1.14, 0.17), Vector3(0.32, 0.31, 0.13), ink, 0.04)
-	for side: float in [-1.0, 1.0]:
-		_plate(body, Vector3(side * 0.095, 1.15, 0.242), Vector3(0.023, 0.24, 0.014), cyan, 0.005)
-		_plate(body, Vector3(side * 0.165, 0.92, -0.15), Vector3(0.10, 0.045, 0.045), edge, 0.012)
-	_emblem(body, Vector3(-0.03, 1.194, -0.184), cyan)
-
-	var head := _joint(body, "Head", Vector3(0, 1.44, 0))
-	_plate(head, Vector3.ZERO, Vector3(0.16, 0.13, 0.16), edge, 0.03)
-	_plate(head, Vector3(0, 0.15, 0), Vector3(0.32, 0.29, 0.31), ink, 0.075)
-	_plate(head, Vector3(0, 0.17, -0.143), Vector3(0.28, 0.118, 0.07), edge, 0.027)
-	_plate(head, Vector3(0, 0.17, -0.181), Vector3(0.248, 0.061, 0.023), cyan, 0.013)
-	_plate(head, Vector3(0, 0.301, 0.014), Vector3(0.067, 0.021, 0.17), cyan, 0.008)
-	for side: float in [-1.0, 1.0]:
-		_plate(head, Vector3(side * 0.153, 0.13, 0.035), Vector3(0.052, 0.112, 0.15), graphite, 0.023)
-		_plate(head, Vector3(side * 0.183, 0.14, 0.035), Vector3(0.014, 0.032, 0.067), cyan, 0.005)
-
-	_limbs(body, ink, graphite, edge, cyan, false)
-	var weapon := blaster()
-	weapon.position = Vector3(0.015, -0.48, -0.115)
-	body.get_node("ArmR").add_child(weapon)
-	return model
-
-
 static func robot() -> Node3D:
 	var model := Node3D.new()
 	var ink := _material("#1b1828")
@@ -61,7 +27,7 @@ static func robot() -> Node3D:
 		_plate(head, Vector3(side * 0.21, 0.10, 0.04), Vector3(0.087, 0.14, 0.17), edge, 0.032)
 	_plate(head, Vector3(0.16, 0.25, 0.09), Vector3(0.026, 0.14, 0.025), edge, 0.008).rotation.z = -0.25
 	_plate(head, Vector3(0.177, 0.316, 0.09), Vector3(0.034, 0.036, 0.029), purple, 0.008)
-	_limbs(body, ink, graphite, edge, purple, true)
+	_robot_limbs(body, ink, graphite, edge, purple)
 	return model
 
 
@@ -135,12 +101,12 @@ static func animate(model: Node3D, style: String, time: float, weight: float) ->
 	(right_leg.get_node("Shin") as Node3D).rotation.x = maxf(stride, 0.0) * 0.92
 
 
-static func _limbs(body: Node3D, ink: Material, graphite: Material, edge: Material, accent: Material, is_robot: bool) -> void:
-	var arm_x := 0.36 if is_robot else 0.29
-	var arm_y := 1.19 if is_robot else 1.29
-	var shoulder_width := 0.23 if is_robot else 0.19
-	var hip := 0.75 if is_robot else 0.82
-	var thigh := 0.33 if is_robot else 0.37
+static func _robot_limbs(body: Node3D, ink: Material, graphite: Material, edge: Material, accent: Material) -> void:
+	var arm_x := 0.36
+	var arm_y := 1.19
+	var shoulder_width := 0.23
+	var hip := 0.75
+	var thigh := 0.33
 	for side: float in [-1.0, 1.0]:
 		var suffix := "L" if side < 0.0 else "R"
 		var arm := _joint(body, "Arm" + suffix, Vector3(side * arm_x, arm_y, 0))
@@ -152,7 +118,7 @@ static func _limbs(body: Node3D, ink: Material, graphite: Material, edge: Materi
 		_plate(arm, Vector3(0, -0.47, -0.008), Vector3(0.13, 0.13, 0.15), ink, 0.025)
 		_plate(arm, Vector3(0, -0.347, -0.102), Vector3(0.09, 0.041, 0.018), accent, 0.007)
 
-		var leg := _joint(body, "Leg" + suffix, Vector3(side * (0.141 if is_robot else 0.112), hip, 0))
+		var leg := _joint(body, "Leg" + suffix, Vector3(side * 0.141, hip, 0))
 		_plate(leg, Vector3(0, -thigh * 0.49, 0), Vector3(0.18, thigh, 0.22), graphite, 0.045)
 		_plate(leg, Vector3(0, -thigh * 0.42, -0.118), Vector3(0.10, thigh * 0.62, 0.033), edge, 0.012)
 		var shin := _joint(leg, "Shin", Vector3(0, -thigh, 0))
@@ -208,24 +174,6 @@ static func _plate(parent: Node3D, at: Vector3, size: Vector3, material: Materia
 		_triangle(surface, Vector3(0, -half.y, 0), bottom_b, bottom_a)
 	surface.generate_normals()
 	return _mesh(parent, at, surface.commit(), material)
-
-
-static func _emblem(parent: Node3D, at: Vector3, material: Material) -> void:
-	var points := PackedVector2Array([
-		Vector2(0, 0.096), Vector2(0, -0.032), Vector2(0.034, -0.008),
-		Vector2(0.055, -0.049), Vector2(0.075, -0.039), Vector2(0.054, 0.002),
-		Vector2(0.097, 0.006),
-	])
-	var indices := Geometry2D.triangulate_polygon(points)
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i: int in range(0, indices.size(), 3):
-		var a := points[indices[i]]
-		var b := points[indices[i + 1]]
-		var c := points[indices[i + 2]]
-		_triangle(surface, Vector3(a.x, a.y, 0), Vector3(b.x, b.y, 0), Vector3(c.x, c.y, 0))
-	surface.generate_normals()
-	_mesh(parent, at, surface.commit(), material)
 
 
 static func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:

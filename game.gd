@@ -2,14 +2,45 @@ extends Node3D
 
 const Models = preload("res://models.gd")
 const District = preload("res://district.gd")
+const Sectors = preload("res://sectors.gd")
+const Roster = preload("res://roster.gd")
 const Interface = preload("res://interface.gd")
 const CYAN = Color("#00e5ff")
 const PURPLE = Color("#a78bfa")
 const PLAYER_RADIUS = 0.37
 const DASH_RECOVERY = 2.8
 const SHIELD_RECOVERY = 7.0
+const SCOPE_SWITCH_TIME = 0.07
+const SCOPE_GRACE = 0.4
+const SCOPE_GRACE_COOLDOWN = 3.0
+const SCOPE_ASSIST_RANGE = 16.0
+const BOT_REACTION = 0.7
+const ENEMY_VOLLEY_GAP = 0.55
+
+const MAPS := [
+	{"id": "digital", "name": "The Digital District", "faction": "Security robots", "kind": "robot", "accent": Color("#54e6ff"),
+		"description": "Neon service halls, cargo yards, and open transit plazas in a walled industrial district.",
+		"threat": "They hold the open streets with energy bolts. Duck into service halls to break line of sight.",
+		"hp": 2, "speed": 2.5, "reach": 6.1, "projectile": 10.0, "damage": 12, "spawn_scale": 1.0},
+	{"id": "orbit", "name": "Kepler Outpost", "faction": "Alien raiders", "kind": "alien", "accent": Color("#b4fd8a"),
+		"description": "An abandoned research outpost with xenobiology labs, a payload station, and a crashed craft.",
+		"threat": "They keep their distance and fire plasma faster than the district robots. Cross between cover.",
+		"hp": 2, "speed": 2.85, "reach": 8.4, "projectile": 13.0, "damage": 12, "spawn_scale": 1.05},
+	{"id": "quarantine", "name": "Quarantine Ward", "faction": "Zombies", "kind": "zombie", "accent": Color("#ffc26c"),
+		"description": "A shuttered emergency complex with barricaded triage lanes and a decontamination hall.",
+		"threat": "They close quickly and gather in crowds. A single hit drops one, but leave room to dash.",
+		"hp": 1, "speed": 3.55, "reach": 1.23, "projectile": 0.0, "damage": 10, "spawn_scale": 0.74},
+	{"id": "rift", "name": "Hollow Rift", "faction": "Rift monsters", "kind": "monster", "accent": Color("#f6a6ff"),
+		"description": "A crystalline vault and a broken ring of stone ruins surround the rift.",
+		"threat": "They take more hits and have a longer melee reach. Back out early if they get close.",
+		"hp": 3, "speed": 3.05, "reach": 1.65, "projectile": 0.0, "damage": 18, "spawn_scale": 1.22},
+]
 
 var district: Node3D
+var character_index := 0
+var map_index := 0
+var loaded_map_index := 0
+var active_map: Dictionary = MAPS[0]
 var ui: CanvasLayer
 var arena: Node3D
 var player: CharacterBody3D
@@ -43,6 +74,9 @@ var dash_left := 0.0
 var dash_direction := Vector3.ZERO
 var shield_timer := 0.0
 var shield_left := 0.0
+var grace_left := 0.0
+var grace_cooldown := 0.0
+var volley_timer := 0.0
 var feedback := ""
 var feedback_time := 0.0
 var damage_flash := 0.0
@@ -66,9 +100,6 @@ func _ready() -> void:
 	scope = Camera3D.new()
 	scope.near = 0.065
 	add_child(scope)
-	weapon = Models.blaster()
-	scope.add_child(weapon)
-	weapon.position = Vector3(0.38, -0.32, -0.64)
 	var cursor := load("res://cursor.svg") as Texture2D
 	Input.set_custom_mouse_cursor(cursor, Input.CURSOR_ARROW, Vector2(4, 3))
 	ui = Interface.new()
@@ -82,6 +113,25 @@ func _exit_tree() -> void:
 	Input.set_custom_mouse_cursor(null)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func create_map(index: int) -> Node3D:
+	return District.new() if index == 0 else Sectors.new(MAPS[index].id)
+
+func deploy() -> void:
+	if ui.page != "maps" or state == "loading":
+		return
+	state = "loading"
+	ui.show_page("loading")
+	var tree := get_tree()
+	if DisplayServer.get_name() != "headless":
+		var visible_until := Time.get_ticks_msec() + 240
+		await RenderingServer.frame_post_draw
+		var remaining := visible_until - Time.get_ticks_msec()
+		if remaining > 0:
+			await tree.create_timer(remaining / 1000.0).timeout
+	await tree.process_frame
+	if state == "loading":
+		start()
+
 func start() -> void:
 	if is_instance_valid(arena):
 		remove_child(arena)
@@ -90,12 +140,26 @@ func start() -> void:
 	bolts.clear()
 	pickups.clear()
 	sparks.clear()
+	if loaded_map_index != map_index:
+		remove_child(district)
+		district.queue_free()
+		district = create_map(map_index)
+		add_child(district)
+		loaded_map_index = map_index
+		ui._apply_graphics()
+	active_map = MAPS[map_index]
 	arena = Node3D.new()
 	add_child(arena)
 	player = _body(2, 1 | 4, PLAYER_RADIUS, 1.65)
 	player.position = Vector3(0, 0, 8)
-	avatar = Models.player()
+	avatar = Roster.character(character_index)
 	player.add_child(avatar)
+	if is_instance_valid(weapon):
+		scope.remove_child(weapon)
+		weapon.queue_free()
+	weapon = Roster.viewmodel(character_index)
+	weapon.position = Vector3(0.38, -0.32, -0.64)
+	scope.add_child(weapon)
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
@@ -116,6 +180,9 @@ func start() -> void:
 	dash_left = 0
 	shield_timer = 0
 	shield_left = 0
+	grace_left = 0
+	grace_cooldown = 0
+	volley_timer = 0
 	damage_flash = 0
 	map_size = 19.0
 	scope_fov = 70.0
@@ -140,7 +207,7 @@ func start() -> void:
 		item.position = point + Vector3.UP * 0.65
 		pickups.append({"node": item, "point": point, "delay": 0.0})
 	ui.show_page("play")
-	_notice("SURVIVE THE DISTRICT", 2.5)
+	_notice(str(active_map.name).to_upper(), 2.5)
 
 func pause_game() -> void:
 	if state != "play":
@@ -205,6 +272,7 @@ func _set_scope(enabled: bool) -> void:
 	if enabled:
 		yaw = player.rotation.y
 		pitch = 0
+		_face_nearest_bot()
 		scope.position = player.position + Vector3.UP * 1.54
 		scope.rotation = Vector3(pitch, yaw, 0)
 		scope.make_current()
@@ -219,12 +287,26 @@ func _set_scope(enabled: bool) -> void:
 			lock_origin = get_viewport().get_mouse_position()
 		motion_lock = true
 	if scoped != enabled:
-		transition = 0.18
+		transition = SCOPE_SWITCH_TIME
+		if enabled and grace_cooldown <= 0:
+			grace_left = SCOPE_GRACE
+			grace_cooldown = SCOPE_GRACE_COOLDOWN
 	scoped = enabled
 	ui.refresh()
 	avatar.visible = not enabled
 	player.velocity = Vector3.ZERO
 	dash_left = 0
+
+func _face_nearest_bot() -> void:
+	var eye := player.position + Vector3.UP * 1.54
+	var best := SCOPE_ASSIST_RANGE
+	for bot in bots:
+		var aim: Vector3 = bot.body.position + Vector3.UP * 1.0 - eye
+		var d := aim.length()
+		if d > 0.1 and d < best:
+			best = d
+			yaw = atan2(-aim.x, -aim.z)
+			pitch = clampf(asin(aim.y / d), -1.22, 1.22)
 
 func _physics_process(delta: float) -> void:
 	transition = maxf(0, transition - delta)
@@ -240,6 +322,9 @@ func _physics_process(delta: float) -> void:
 	dash_timer = maxf(0, dash_timer - delta)
 	shield_timer = maxf(0, shield_timer - delta)
 	shield_left = maxf(0, shield_left - delta)
+	grace_left = maxf(0, grace_left - delta)
+	grace_cooldown = maxf(0, grace_cooldown - delta)
+	volley_timer = maxf(0, volley_timer - delta)
 	feedback_time = maxf(0, feedback_time - delta)
 	damage_flash = maxf(0, damage_flash - delta)
 	shield.visible = shield_left > 0 and not scoped
@@ -254,7 +339,7 @@ func _physics_process(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer <= 0 and bots.size() < 12:
 		_spawn_bot()
-		spawn_timer = maxf(1.25, 5.1 - elapsed * 0.038)
+		spawn_timer = maxf(1.25, 5.1 - elapsed * 0.038) * active_map.spawn_scale
 	_update_bots(delta)
 	_update_bolts(delta)
 	_update_sparks(delta)
@@ -321,7 +406,7 @@ func _mesh(shape: Mesh, color: Color) -> MeshInstance3D:
 	return node
 
 func _ability() -> void:
-	if transition > 0:
+	if transition > 0 and not scoped:
 		return
 	if scoped and shield_timer <= 0:
 		shield_timer = SHIELD_RECOVERY
@@ -335,7 +420,7 @@ func _ability() -> void:
 		_burst(player.position + Vector3.UP * 0.3, CYAN, 8)
 
 func _fire() -> void:
-	if transition > 0 or fire_timer > 0:
+	if fire_timer > 0:
 		return
 	fire_timer = 0.2
 	var direction := -Basis.from_euler(Vector3(pitch, yaw, 0)).z
@@ -347,12 +432,12 @@ func _bolt(origin: Vector3, direction: Vector3, friendly: bool) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.095 if friendly else 0.15
 	sphere.height = sphere.radius * 2
-	var node := _mesh(sphere, CYAN if friendly else PURPLE)
+	var node := _mesh(sphere, CYAN if friendly else _enemy_tint())
 	arena.add_child(node)
 	node.position = origin
 	node.look_at(origin + direction)
 	node.scale.z = 3.5 if friendly else 1.6
-	bolts.append({"node": node, "velocity": direction * (55.0 if friendly else 10.0), "friendly": friendly, "life": 2.1})
+	bolts.append({"node": node, "velocity": direction * (55.0 if friendly else active_map.projectile), "friendly": friendly, "life": 2.1})
 
 func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, mask))
@@ -361,23 +446,32 @@ func _spawn_bot() -> void:
 	var points: Array = district.spawn_points.duplicate()
 	points.shuffle()
 	var chosen: Vector3 = points[0]
+	var farthest := -1.0
 	for point in points:
-		if player.position.distance_to(point) > 11.0:
+		var distance := player.position.distance_to(point)
+		if distance > 11.0:
 			chosen = point
 			break
+		if distance > farthest:
+			chosen = point
+			farthest = distance
 	var body := _body(4, 1 | 2 | 4, 0.42, 1.69)
 	body.position = chosen
-	var model := Models.robot()
+	var model := Roster.enemy(active_map.kind)
 	body.add_child(model)
-	bots.append({"body": body, "model": model, "hp": 2, "attack": rng.randf_range(0.6, 1.4), "route_time": 0.0, "route": PackedVector3Array()})
+	bots.append({"body": body, "model": model, "hp": active_map.hp, "attack": rng.randf_range(0.6, 1.4), "route_time": 0.0, "route": PackedVector3Array(), "seen": false})
 
 func _update_bots(delta: float) -> void:
+	var ranged: bool = active_map.projectile > 0.0
 	for bot in bots:
 		var body: CharacterBody3D = bot.body
 		var offset := player.position - body.position
 		var dist := offset.length()
 		var eye := body.position + Vector3.UP * 1.27
 		var sees := dist < 19 and _ray(eye, player.position + Vector3.UP * 1.08, 1).is_empty()
+		if sees and not bot.seen:
+			bot.attack = maxf(bot.attack, BOT_REACTION)
+		bot.seen = sees
 		var step := offset
 		if not sees:
 			bot.route_time -= delta
@@ -390,15 +484,25 @@ func _update_bots(delta: float) -> void:
 				step.y = 0
 				if step.length() > 0.6:
 					break
-		var moving := (not sees or dist > 6.1) and step.length_squared() > 0.03
-		body.velocity = step.normalized() * minf(4.1, 2.5 + elapsed * 0.009) if moving else Vector3.ZERO
+		var moving := (not sees or dist > float(active_map.reach)) and step.length_squared() > 0.03
+		body.velocity = step.normalized() * minf(4.1, float(active_map.speed) + elapsed * 0.009) if moving else Vector3.ZERO
 		body.move_and_slide()
 		if step.length_squared() > 0.01:
 			body.rotation.y = lerp_angle(body.rotation.y, atan2(-step.x, -step.z), 1.0 - exp(-10 * delta))
 		bot.attack -= delta
-		if sees and dist < 15 and bot.attack <= 0:
-			bot.attack = rng.randf_range(1.25, 2.25)
-			_bolt(eye, (player.position + Vector3.UP * 1.08 - eye).normalized(), false)
+		if sees and dist <= (15.0 if ranged else float(active_map.reach)) and bot.attack <= 0:
+			if volley_timer > 0:
+				bot.attack = rng.randf_range(0.1, 0.4)
+			else:
+				volley_timer = ENEMY_VOLLEY_GAP
+				bot.attack = rng.randf_range(1.25, 2.25)
+				if ranged:
+					_bolt(eye, (player.position + Vector3.UP * 1.08 - eye).normalized(), false)
+				else:
+					_burst(player.position + Vector3.UP * 0.9, active_map.accent, 5)
+					_damage(active_map.damage)
+					if state != "play":
+						return
 		Models.animate(bot.model, "walk" if moving else "idle", elapsed, 0.7)
 
 func _update_bolts(delta: float) -> void:
@@ -409,11 +513,11 @@ func _update_bolts(delta: float) -> void:
 		var hit := _ray(node.position, next, 1 | (4 if bolt.friendly else 2))
 		bolt.life -= delta
 		if not hit.is_empty():
-			_burst(hit.position, CYAN if bolt.friendly else PURPLE, 7)
+			_burst(hit.position, CYAN if bolt.friendly else _enemy_tint(), 7)
 			if bolt.friendly:
 				_hit_bot(hit.collider)
 			elif hit.collider == player and state == "play":
-				_damage()
+				_damage(active_map.damage)
 		if bolt.life <= 0 or not hit.is_empty():
 			node.queue_free()
 			bolts.remove_at(i)
@@ -428,15 +532,18 @@ func _hit_bot(body: Object) -> void:
 		bot.hp -= 1
 		if bot.hp <= 0:
 			score += 100
-			_burst(bot.body.position + Vector3.UP * 0.8, PURPLE, 23)
+			_burst(bot.body.position + Vector3.UP * 0.8, _enemy_tint(), 23)
 			bot.body.queue_free()
 			bots.remove_at(i)
 		return
 
-func _damage() -> void:
-	if shield_left > 0 or dash_left > 0:
+func _enemy_tint() -> Color:
+	return PURPLE if active_map.kind == "robot" else active_map.accent
+
+func _damage(amount: int = 12) -> void:
+	if shield_left > 0 or dash_left > 0 or grace_left > 0:
 		return
-	health = maxi(0, health - 12)
+	health = maxi(0, health - amount)
 	damage_flash = 0.32
 	if health == 0:
 		_set_scope(false)
@@ -506,6 +613,9 @@ func _notice(message: String, seconds: float) -> void:
 
 func _smoke_test() -> void:
 	_expect(state == "menu", "boot to menu")
+	var splash_path := str(ProjectSettings.get_setting("application/boot_splash/image"))
+	_expect(splash_path == "res://loading_apocalypse.png" and FileAccess.file_exists(splash_path)
+		and ResourceLoader.exists(splash_path), "custom splash is available to boot and deployment")
 	ui.show_page("controls")
 	_expect(ui.page == "controls", "controls page")
 	ui.show_page("settings")
@@ -514,6 +624,36 @@ func _smoke_test() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_click_button("Play")
+	_expect(ui.page == "characters" and Roster.CHARACTERS.size() == 10, "Play opens the ten-character roster")
+	await get_tree().process_frame
+	for index in Roster.CHARACTERS.size():
+		var entry: Dictionary = Roster.CHARACTERS[index]
+		_click_button("%s\n%s" % [entry.name, entry.role])
+		_expect(character_index == index and ui.menu.get_child(0).region_label.text == entry.region,
+			"select and show home region for " + str(entry.name))
+	_click_button("Choose map")
+	_expect(ui.page == "maps", "character screen opens map selection")
+	await get_tree().process_frame
+	for index in MAPS.size():
+		var entry: Dictionary = MAPS[index]
+		_click_button("%s\n%s" % [entry.name, entry.faction])
+		_expect(map_index == index, "select map " + str(entry.name))
+	_click_button("Back")
+	_expect(ui.page == "characters" and character_index == 9, "Back retains the chosen character")
+	await get_tree().process_frame
+	var first: Dictionary = Roster.CHARACTERS[0]
+	_click_button("%s\n%s" % [first.name, first.role])
+	_click_button("Choose map")
+	await get_tree().process_frame
+	_expect(map_index == 3, "returning to maps retains the chosen map")
+	_click_button("%s\n%s" % [MAPS[0].name, MAPS[0].faction])
+	_click_button("Deploy")
+	_expect(ui.page == "loading" and state == "loading", "deploy enters loading page")
+	for attempt in 120:
+		if state == "play":
+			break
+		await get_tree().process_frame
+	_expect(ui.page == "play" and state == "play", "loading completes in gameplay")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_expect(health == 100 and not scoped and overhead.current, "new run and overhead camera")
@@ -551,6 +691,7 @@ func _smoke_test() -> void:
 	_hit_bot(bot)
 	_expect(score == 100 and bots.is_empty(), "robot defeat awards score")
 	shield_left = 0
+	grace_left = 0
 	_damage()
 	_expect(health == 88, "unshielded damage")
 	await get_tree().process_frame
@@ -565,6 +706,15 @@ func _smoke_test() -> void:
 	await get_tree().process_frame
 	_click_button("Restart")
 	_expect(state == "play" and health == 100 and score == 0 and bots.is_empty() and bolts.is_empty(), "restart resets run")
+	for index in range(1, MAPS.size()):
+		character_index = index
+		map_index = index
+		start()
+		await get_tree().physics_frame
+		_spawn_bot()
+		_expect(loaded_map_index == index and active_map.kind == MAPS[index].kind
+			and district.spawn_points.size() > 0 and not pickups.is_empty()
+			and bots[0].hp == active_map.hp and is_instance_valid(avatar), "deploy and spawn " + str(active_map.faction))
 	print("MR.CURSOR smoke: ", "FAIL" if smoke_failed else "PASS")
 	get_tree().quit(1 if smoke_failed else 0)
 

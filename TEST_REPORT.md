@@ -1,22 +1,22 @@
-# V0.1.0 test report
+# MR.CURSOR V0.1.5 test report
 
-Tested on Windows with Godot 4.7.2 and the Compatibility renderer. The windowed run used ANGLE on Intel HD Graphics 530.
+Tested on Windows with Godot 4.7.2 and the Compatibility renderer. The rendered runs used ANGLE on Intel HD Graphics 530.
 
 | Check | Result |
 | --- | --- |
-| Editable Godot project, headless | Passed all 19 smoke assertions |
-| Exported Windows executable, headless | Passed all 19 smoke assertions, exit 0 |
-| Exported Windows executable, windowed | Passed the same 19 assertions with rendering enabled |
-| District routing and collision | Passed 15 spawn-to-pickup routes, roof hide/restore for both buildings, and checks that the doors admit a ray while adjacent walls block it |
-| Procedural models | Player, robot, and blaster instantiated. All seven animation poses exercised |
-| Release archive | Confirmed Windows x64 PE and verified the archived executable matches the tested file by SHA-256 |
+| Editable project, headless | 44 smoke assertions passed |
+| Standalone Windows x64 executable, headless | 44 smoke assertions passed |
+| Standalone Windows x64 executable, windowed | 44 smoke assertions passed |
+| Regional roster, rendered | All ten characters selected with distinct home regions and visible previews |
+| Character deployment | Each character deployed with the matching body and first-person viewmodel. All seven shared animation poses exercised on every survivor. |
+| Release archive | Contains the exact tested executable, verified by comparing SHA-256 hashes |
 
-The smoke test injects mouse events for Play, Pause, Resume, and Restart. It exercises the two camera modes, position preservation, mouse look, scroll zoom, dash, shield, projectile launch, score, damage, defeat, and reset. Settings and Controls page construction are covered. A long survival run with a physical mouse, settings persistence across launches, and a formal FPS benchmark were outside the test coverage.
+The smoke test covers boot, controls and settings pages, character and map selection, deployment loading, both play modes and abilities, damage, scoring, defeat, restart, and faction spawning. The roster fixture inspected the visible outfits in the character picker and exercised entry into and exit from first person for every survivor.
 
-The managed Windows test environment denied writes to the shader cache and editor settings and reported a certificate-store error. Gameplay smoke assertions passed in both display modes.
+Long manual survival runs and performance benchmarking were outside this release's test coverage.
 
 Executable SHA-256
 
 ```
-526b67ae949f2bafd37a58dcb4d643a6e0e53e5637e21ab8afd6c9e971da51ca
+b2a324bd9bf6734dd85d08b574d0fc447dc79727126ba097b8aecb26dc82396b
 ```

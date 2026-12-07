@@ -1,5 +1,7 @@
 extends CanvasLayer
 
+const Selection = preload("res://selection.gd")
+const LoadingScreen = preload("res://loading_screen.gd")
 const INK = Color("#08090d")
 const PANEL = Color("#11151f")
 const CYAN = Color("#00e5ff")
@@ -20,6 +22,7 @@ var health_text: Label
 var hp_bar: ProgressBar
 var score_text: Label
 var status_text: Label
+var location_text: Label
 var ability_text: Label
 var ability_bar: ProgressBar
 var notice_text: Label
@@ -146,7 +149,10 @@ func _build_hud() -> void:
 	vital.add_child(hp_bar)
 	score_text = _label("", 22)
 	vital.add_child(score_text)
-	var mode := _panel(hud, Vector2(0.5, 0), Rect2(-157, 23, 314, 56))
+	var mode := _panel(hud, Vector2(0.5, 0), Rect2(-171, 23, 342, 62))
+	location_text = _label("", 13, CYAN)
+	location_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mode.add_child(location_text)
 	status_text = _label("", 16)
 	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mode.add_child(status_text)
@@ -220,11 +226,23 @@ func show_page(name: String) -> void:
 		menu.queue_free()
 		menu = null
 	if name == "play":
+		location_text.text = game.active_map.name
+		location_text.add_theme_color_override("font_color", game.active_map.accent)
 		return
 	menu = Control.new()
 	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(menu)
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if name == "loading":
+		var loading := LoadingScreen.new()
+		menu.add_child(loading)
+		loading.setup(game.MAPS[game.map_index].name)
+		return
+	if name == "characters" or name == "maps":
+		var selection := Selection.new()
+		menu.add_child(selection)
+		selection.setup(self, name == "characters")
+		return
 	var scrim := ColorRect.new()
 	scrim.color = Color(0.025, 0.03, 0.058, 0.68 if name == "menu" else 0.8)
 	menu.add_child(scrim)
@@ -245,7 +263,7 @@ func show_page(name: String) -> void:
 			var tagline := _label("One Mouse. Two Dimensions.", 17, MUTED)
 			tagline.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			content.add_child(tagline)
-			content.add_child(_button("Play", game.start, true))
+			content.add_child(_button("Play", func(): show_page("characters"), true))
 			content.add_child(_button("Controls", func(): show_page("controls")))
 			content.add_child(_button("Settings", func(): _open_settings("menu")))
 			content.add_child(_button("Exit", func(): get_tree().quit()))

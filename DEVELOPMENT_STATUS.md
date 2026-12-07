@@ -1,9 +1,11 @@
 # Development status
 
-## V0.1.0
+## V0.1.5
 
-Completed the shared world, mouse-only dimensional controls, Digital District, stylized models, robot survival loop, HUD, menus, settings, and Windows x64 export. The editable project uses Godot 4.7.2 with the Compatibility renderer.
+The ten playable survivors now have distinct occupations, home regions, head shapes, hairstyles, silhouettes, and salvaged outfits. The character picker displays a home region with each backstory. The README is the current game and engineering handoff.
 
-The source smoke test passed. See TEST_REPORT.md for release verification and coverage limits.
+Removed the unused original robot-player factory, its emblem mesh, and the unused human branch of the robot limb builder. The active human and enemy builders remain in the current source.
 
-There are no open implementation tasks for V0.1.0. To reproduce the release, open project.godot with matching export templates, run the smoke test, export the Windows Desktop preset, run the executable, and package it as MR-CURSOR-V0.1.0-Windows.zip.
+The editable project and Windows x64 release passed all 44 smoke checks. The rendered roster fixture verified ten unique regions, models, deployment, and first-person viewmodels and exercised all seven animation poses per survivor. The ZIP contains the tested executable.
+
+Moved the five superseded Windows executables and five ZIPs to the Recycle Bin. V0.1.5 is the release in the project folder. An extended manual survival run remains open.
