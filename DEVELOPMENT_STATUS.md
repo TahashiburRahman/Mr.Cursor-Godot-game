@@ -31,3 +31,7 @@ Main was merged and tagged `v0.1.6` at `0bd7cf5`. The owner reported completion 
 - Source version and export path updated to 0.1.7. Added six regression assertions for decoration presence, batching, collision isolation and other arenas.
 - Pending: local import, smoke test, rendered inspection in both views, Windows export and performance measurements. No new runtime result is claimed.
 - Future: authored original GLB character and environment assets, Skeleton3D, AnimationTree and natural locomotion. Existing procedural geometry remains the fallback until replacement assets are verified.
+
+### Mission progression checkpoint
+
+Owner supplied a successful headless smoke run and two rendered launches (Godot 4.7.2, ANGLE, Intel HD 530) for the previous art checkpoint `e4419f8`. Added finite arena missions: ten regular kills unlock a single named boss, no subsequent minion spawns, boss death triggers victory. Added green automatic healing stations and HUD indicators. Added nine mission/healing assertions per arena (36 total). New changes remain unverified; run headless and manually play through each boss before merge.
