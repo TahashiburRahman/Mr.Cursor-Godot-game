@@ -1,10 +1,12 @@
-# MR.CURSOR V0.1.5
+# MR.CURSOR V0.1.7 — Project Renaissance (development)
 
 **One Mouse. Two Dimensions.**
 
 MR.CURSOR is a single-player, mouse-only arcade survival game set after an infrastructure collapse. You steer a human survivor from an overhead view, then hold right-click to aim and fire in first person. Both views use the same character, enemies, arena, clock, and health. Switching cameras is the central mechanic.
 
 ## Play on Windows
+
+The V0.1.7 development branch is not a verified release. Use the previous stable executable until the new build is tested.
 
 Extract `MR-CURSOR-V0.1.5-Windows.zip` and launch `MR.CURSOR.exe`. The Windows x64 release is standalone with embedded game data. It runs offline and is silent.
 
@@ -51,6 +53,10 @@ Choose a map independently of your survivor. The locations below are the four pl
 
 Some interiors hide their roofs when you enter in overhead view. The selection screens show live models of the survivors and enemies and a preview of each arena. The illustrated startup splash also appears during deployment, with the selected map name and an activity indicator.
 
+## Renaissance visual direction
+
+The first Digital District art pass introduces original world-space weathered surfaces, warm directional light, muted decorative neon, wind-swaying perimeter growth, folded litter and shared survivor textile materials. Navigation, collision geometry, combat, controls and other arena layouts are preserved. This is a foundation, not a finished art overhaul; modeled and rigged character meshes and authored environment meshes are still planned.
+
 ## Development handoff
 
 - **Engine and platform** · Godot 4.7.2, GDScript, Compatibility renderer, and Windows x64. `project.godot` launches `main.tscn`.
@@ -62,6 +68,7 @@ Some interiors hide their roofs when you enter in overhead view. The selection s
 | File | Responsibility |
 | --- | --- |
 | `game.gd` | Run lifecycle, input, cameras, health, combat, scoring, map and faction profiles, and smoke tests |
+| `art/` | Original surface and foliage shaders, batched district dressing, shared survivor materials |
 | `district.gd`, `sectors.gd` | Arena geometry, collisions, navigation, spawns, pickups, and roof visibility |
 | `survivor_gear.gd` | Roster names, home regions, bios, palettes, costumes, and props |
 | `survivor_base.gd` | Human proportions, face and hair geometry, and articulated body joints |
@@ -77,6 +84,6 @@ Open `project.godot` in Godot 4.7.2 and press **Run Project**. Install the match
 
 ```powershell
 godot --headless --path . --log-file smoke.log -- --smoke-test
-New-Item -ItemType Directory -Force Builds/Windows/V0.1.5
-godot --headless --path . --export-release "Windows Desktop" Builds/Windows/V0.1.5/MR.CURSOR.exe
+New-Item -ItemType Directory -Force Builds/Windows/V0.1.7
+godot --headless --path . --export-release "Windows Desktop" Builds/Windows/V0.1.7/MR.CURSOR.exe
 ```
