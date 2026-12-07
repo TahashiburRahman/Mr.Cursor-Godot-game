@@ -465,12 +465,16 @@ func _spawn_bot(is_boss: bool = false) -> void:
 	var points: Array = district.spawn_points.duplicate()
 	points.shuffle()
 	var chosen: Vector3 = points[0]
-	var farthest := -1.0
+	var farthest := -INF
 	for point in points:
 		var distance := player.position.distance_to(point)
-		if distance > 11.0:
+		if distance > 11.0 and not is_boss:
 			chosen = point
 			break
+		if is_boss:
+			# Prefer a distant spawn with separation from surviving enemies.
+			for other in bots:
+				distance -= maxf(0.0, 4.0 - Vector3(point).distance_to(other.body.position)) * 5.0
 		if distance > farthest:
 			chosen = point
 			farthest = distance
@@ -672,7 +676,7 @@ func _try_heal(item: Dictionary, announce: bool = false) -> bool:
 		if announce:
 			_notice("MOVE CLOSER TO THE MED STATION", 1.8)
 		return false
-	if not _ray(player.position + Vector3.UP, Vector3(item.point) + Vector3.UP, 1).is_empty():
+	if player.position.distance_to(item.point) > 0.05 and not _ray(player.position + Vector3.UP, Vector3(item.point) + Vector3.UP, 1).is_empty():
 		if announce:
 			_notice("FIND A CLEAR PATH TO THE STATION", 1.8)
 		return false
