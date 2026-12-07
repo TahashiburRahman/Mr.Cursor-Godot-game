@@ -50,7 +50,7 @@ static func blaster() -> Node3D:
 	return weapon
 
 
-static func animate(model: Node3D, style: String, time: float, weight: float) -> void:
+static func animate(model: Node3D, style: String, time: float, weight: float, delta: float = 0.0) -> void:
 	var body := model.get_node("Body") as Node3D
 	var head := body.get_node("Head") as Node3D
 	var left_arm := body.get_node("ArmL") as Node3D
@@ -65,10 +65,16 @@ static func animate(model: Node3D, style: String, time: float, weight: float) ->
 	var head_turn := sin(time * 1.6) * 0.075
 	var aim := 0.0
 	var drop := 0.0
+	var phase := float(model.get_meta("gait_phase", 0.0))
+	var pose: Vector3 = model.get_meta("idle_pose", Vector3.ZERO)
 	match style:
 		"walk", "run":
 			var running := style == "run"
-			var phase := time * (13.0 if running else 9.0)
+			if delta > 0.0:
+				phase = fposmod(phase + delta * (13.0 if running else 9.0), TAU)
+			else:
+				phase = time * (13.0 if running else 9.0)
+			model.set_meta("gait_phase", phase)
 			stride = sin(phase) * (0.58 if running else 0.38) * amount
 			bob = abs(sin(phase)) * 0.059 * amount - 0.01
 			lean = (-0.17 if running else -0.076) * amount
@@ -76,6 +82,9 @@ static func animate(model: Node3D, style: String, time: float, weight: float) ->
 		"turn":
 			tilt = sin(time * 9.0) * 0.065
 			head_turn = tilt * 2.8
+		"aim":
+			aim = -1.20
+			head_turn = 0.0
 		"fire":
 			aim = -1.38 + sin(amount * PI) * 0.25
 			head_turn = 0.0
@@ -90,15 +99,24 @@ static func animate(model: Node3D, style: String, time: float, weight: float) ->
 			lean = -0.20 * fall
 			drop = 0.25 * fall
 			aim = 0.34 * fall
-	body.position.y = bob - drop
-	body.rotation = Vector3(lean, stride * 0.15, tilt)
-	head.rotation = Vector3(-lean * 0.45, head_turn, -tilt * 0.22)
-	left_arm.rotation = Vector3(-stride * 0.72 + aim * 0.42, 0, -0.08)
-	right_arm.rotation = Vector3(stride * 0.56 + aim - 0.12, 0, 0.08)
-	left_leg.rotation.x = stride
-	right_leg.rotation.x = -stride
-	(left_leg.get_node("Shin") as Node3D).rotation.x = maxf(-stride, 0.0) * 0.92
-	(right_leg.get_node("Shin") as Node3D).rotation.x = maxf(stride, 0.0) * 0.92
+	# A small resting asymmetry; combat and locomotion retain the common rig.
+	var idle_weight := 1.0 if style == "idle" else 0.0
+	lean += pose.x * idle_weight
+	tilt += pose.y * idle_weight
+	head_turn += pose.z * idle_weight
+	# Frame-rate-independent blending; delta=0 is an explicit pose sample for fixtures.
+	var blend := 1.0 - exp(-18.0 * delta) if delta > 0.0 else 1.0
+	body.position.y = lerpf(body.position.y, bob - drop, blend)
+	body.rotation = body.rotation.lerp(Vector3(lean, stride * 0.15, tilt), blend)
+	head.rotation = head.rotation.lerp(Vector3(-lean * 0.45, head_turn, -tilt * 0.22), blend)
+	left_arm.rotation = left_arm.rotation.lerp(Vector3(-stride * 0.72 + aim * 0.42 + pose.z * idle_weight, 0, -0.08 - pose.y * idle_weight), blend)
+	right_arm.rotation = right_arm.rotation.lerp(Vector3(stride * 0.56 + aim - 0.12 - pose.z * idle_weight, 0, 0.08), blend)
+	left_leg.rotation.x = lerpf(left_leg.rotation.x, stride, blend)
+	right_leg.rotation.x = lerpf(right_leg.rotation.x, -stride, blend)
+	var left_shin := left_leg.get_node("Shin") as Node3D
+	var right_shin := right_leg.get_node("Shin") as Node3D
+	left_shin.rotation.x = lerpf(left_shin.rotation.x, maxf(-stride, 0.0) * 0.92, blend)
+	right_shin.rotation.x = lerpf(right_shin.rotation.x, maxf(stride, 0.0) * 0.92, blend)
 
 
 static func _robot_limbs(body: Node3D, ink: Material, graphite: Material, edge: Material, accent: Material) -> void:
