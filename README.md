@@ -1,4 +1,4 @@
-# MR.CURSOR V0.1.5
+# MR.CURSOR V0.1.7 — Project Renaissance (development)
 
 **One Mouse. Two Dimensions.**
 
@@ -6,9 +6,11 @@ MR.CURSOR is a single-player, mouse-only arcade survival game set after an infra
 
 ## Play on Windows
 
+The V0.1.7 development branch is not a verified release. Use the previous stable executable until the new build is tested.
+
 Extract `MR-CURSOR-V0.1.5-Windows.zip` and launch `MR.CURSOR.exe`. The Windows x64 release is standalone with embedded game data. It runs offline and is silent.
 
-**Run flow** · Play → choose a survivor → choose an arena → Deploy → survive as long as possible. Defeating any enemy earns 100 points. Enemies continue arriving as the run progresses. Recover health at the glowing cyan med stations. At zero health, the defeat screen shows your score. Restart reuses the selected survivor and arena and resets the run.
+**Run flow** · Play → choose a survivor → choose an arena → Deploy → defeat ten regular enemies (100 points each) → defeat the arena boss → mission complete. Regular spawning stops at 1,000 points; existing enemies remain. Boss victory awards 1,000 bonus points and ends the run. Green med stations automatically restore up to 36 health when approached in overhead mode within two units and with clear line of sight. Stations recharge in 14 seconds; one is at deployment. At zero health, the defeat screen shows your score. Restart resets the run.
 
 | Mouse input | Overhead exploration | First-person scope |
 | --- | --- | --- |
@@ -49,7 +51,13 @@ Choose a map independently of your survivor. The locations below are the four pl
 | Quarantine Ward | Triage lanes, barricades, and decontamination hall | Zombies swarm at melee range and fall in one hit. |
 | Hollow Rift | Stone ruins, resonance ring, and crystalline vault | Rift monsters take three hits and have longer melee reach. |
 
+Bosses: Sentinel Prime (14 HP), Void Commander (16 HP), The Mutant (12 HP), Rift Titan (18 HP). The HUD displays mission progress, boss health and the nearest available med station. Bosses are larger variants of their faction with stronger attacks; final authored boss meshes are planned.
+
 Some interiors hide their roofs when you enter in overhead view. The selection screens show live models of the survivors and enemies and a preview of each arena. The illustrated startup splash also appears during deployment, with the selected map name and an activity indicator.
+
+## Renaissance visual direction
+
+The first Digital District art pass introduces original world-space weathered surfaces, warm directional light, muted decorative neon, wind-swaying perimeter growth, folded litter and shared survivor textile materials. The art pass preserves existing navigation, collision geometry and other arena layouts; the mission update adds finite boss progression and more visible healing. This is a foundation, not a finished art overhaul; modeled and rigged character meshes and authored environment meshes are still planned.
 
 ## Development handoff
 
@@ -62,6 +70,7 @@ Some interiors hide their roofs when you enter in overhead view. The selection s
 | File | Responsibility |
 | --- | --- |
 | `game.gd` | Run lifecycle, input, cameras, health, combat, scoring, map and faction profiles, and smoke tests |
+| `art/` | Original surface and foliage shaders, batched district dressing, shared survivor materials |
 | `district.gd`, `sectors.gd` | Arena geometry, collisions, navigation, spawns, pickups, and roof visibility |
 | `survivor_gear.gd` | Roster names, home regions, bios, palettes, costumes, and props |
 | `survivor_base.gd` | Human proportions, face and hair geometry, and articulated body joints |
@@ -77,6 +86,6 @@ Open `project.godot` in Godot 4.7.2 and press **Run Project**. Install the match
 
 ```powershell
 godot --headless --path . --log-file smoke.log -- --smoke-test
-New-Item -ItemType Directory -Force Builds/Windows/V0.1.5
-godot --headless --path . --export-release "Windows Desktop" Builds/Windows/V0.1.5/MR.CURSOR.exe
+New-Item -ItemType Directory -Force Builds/Windows/V0.1.7
+godot --headless --path . --export-release "Windows Desktop" Builds/Windows/V0.1.7/MR.CURSOR.exe
 ```

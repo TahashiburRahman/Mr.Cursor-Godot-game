@@ -16,6 +16,13 @@ const SCOPE_GRACE_COOLDOWN = 3.0
 const SCOPE_ASSIST_RANGE = 16.0
 const BOT_REACTION = 0.7
 const ENEMY_VOLLEY_GAP = 0.55
+const BOSS_UNLOCK_SCORE = 1000
+const BOSS_REWARD = 1000
+const MED_HEAL = 36
+const MED_RANGE = 2.0
+const MED_COOLDOWN = 14.0
+const MED_TINT = Color("#80f6a4")
+const BOSSES = [{"name": "Sentinel Prime", "hp": 14}, {"name": "Void Commander", "hp": 16}, {"name": "The Mutant", "hp": 12}, {"name": "Rift Titan", "hp": 18}]
 
 const MAPS := [
 	{"id": "digital", "name": "The Digital District", "faction": "Security robots", "kind": "robot", "accent": Color("#54e6ff"),
@@ -66,6 +73,11 @@ var map_size := 19.0
 var scope_fov := 70.0
 var health := 100
 var score := 0
+var boss_pending := false
+var boss_spawned := false
+var boss_hp := 0
+var boss_max_hp := 0
+var boss_name := ""
 var elapsed := 0.0
 var spawn_timer := 0.0
 var fire_timer := 0.0
@@ -173,6 +185,11 @@ func start() -> void:
 	player.add_child(shield)
 	health = 100
 	score = 0
+	boss_pending = false
+	boss_spawned = false
+	boss_hp = 0
+	boss_max_hp = 0
+	boss_name = str(BOSSES[map_index].name)
 	elapsed = 0
 	spawn_timer = 2.8
 	fire_timer = 0
@@ -194,20 +211,13 @@ func start() -> void:
 	transition = 0.0
 	motion_lock = true
 	lock_origin = get_viewport().get_mouse_position()
-	for point in district.pickup_points:
-		var item := _mesh(BoxMesh.new(), CYAN)
-		item.scale = Vector3.ONE * 0.36
-		var cross := _mesh(BoxMesh.new(), Color.WHITE)
-		cross.scale = Vector3(0.43, 1.35, 0.44)
-		item.add_child(cross)
-		var arm := _mesh(BoxMesh.new(), Color.WHITE)
-		arm.scale = Vector3(1.35, 0.43, 0.44)
-		item.add_child(arm)
-		arena.add_child(item)
-		item.position = point + Vector3.UP * 0.65
-		pickups.append({"node": item, "point": point, "delay": 0.0})
+	var station_points: Array = district.pickup_points.duplicate()
+	# The starting position is already a valid player spawn in every arena.
+	station_points.append(player.position)
+	for point: Vector3 in station_points:
+		_create_med_station(point)
 	ui.show_page("play")
-	_notice(str(active_map.name).to_upper(), 2.5)
+	_notice("EARN 1,000 POINTS TO SUMMON THE BOSS", 4.0)
 
 func pause_game() -> void:
 	if state != "play":
@@ -337,11 +347,17 @@ func _physics_process(delta: float) -> void:
 	scope.fov = lerpf(scope.fov, scope_fov, 1.0 - exp(-13 * delta))
 	weapon.position.z = -0.64 + fire_timer * 0.34
 	spawn_timer -= delta
-	if spawn_timer <= 0 and bots.size() < 12:
+	if boss_pending and not boss_spawned:
+		_spawn_boss()
+	elif not boss_spawned and spawn_timer <= 0 and bots.size() < 12:
 		_spawn_bot()
 		spawn_timer = maxf(1.25, 5.1 - elapsed * 0.038) * active_map.spawn_scale
 	_update_bots(delta)
+	if state != "play":
+		return
 	_update_bolts(delta)
+	if state != "play":
+		return
 	_update_sparks(delta)
 	_update_pickups(delta)
 	ui.refresh()
@@ -429,7 +445,7 @@ func _fire() -> void:
 	_bolt(origin, direction, true)
 	_burst(scope.to_global(Vector3(0.38, -0.29, -1.0)), CYAN, 4)
 
-func _bolt(origin: Vector3, direction: Vector3, friendly: bool) -> void:
+func _bolt(origin: Vector3, direction: Vector3, friendly: bool, damage: int = 0) -> void:
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.095 if friendly else 0.15
 	sphere.height = sphere.radius * 2
@@ -438,29 +454,58 @@ func _bolt(origin: Vector3, direction: Vector3, friendly: bool) -> void:
 	node.position = origin
 	node.look_at(origin + direction)
 	node.scale.z = 3.5 if friendly else 1.6
-	bolts.append({"node": node, "velocity": direction * (55.0 if friendly else active_map.projectile), "friendly": friendly, "life": 2.1})
+	bolts.append({"node": node, "velocity": direction * (55.0 if friendly else active_map.projectile), "friendly": friendly, "life": 2.1, "damage": damage if damage > 0 else int(active_map.damage)})
 
 func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, mask))
 
-func _spawn_bot() -> void:
+func _spawn_bot(is_boss: bool = false) -> void:
+	if not is_boss and (boss_pending or boss_spawned):
+		return
 	var points: Array = district.spawn_points.duplicate()
 	points.shuffle()
 	var chosen: Vector3 = points[0]
-	var farthest := -1.0
+	var farthest := -INF
 	for point in points:
 		var distance := player.position.distance_to(point)
-		if distance > 11.0:
+		if distance > 11.0 and not is_boss:
 			chosen = point
 			break
+		if is_boss:
+			# Prefer a distant spawn with separation from surviving enemies.
+			for other in bots:
+				distance -= maxf(0.0, 4.0 - Vector3(point).distance_to(other.body.position)) * 5.0
 		if distance > farthest:
 			chosen = point
 			farthest = distance
-	var body := _body(4, 1 | 2 | 4, 0.42, 1.69)
+	# Preserve the navigation footprint; extra boss height is visual and hittable.
+	var body := _body(4, 1 | 2 | 4, 0.42, 2.35 if is_boss else 1.69)
 	body.position = chosen
 	var model := Roster.enemy(active_map.kind)
 	body.add_child(model)
-	bots.append({"body": body, "model": model, "hp": active_map.hp, "attack": rng.randf_range(0.6, 1.4), "route_time": 0.0, "route": PackedVector3Array(), "seen": false})
+	var hp: int = boss_max_hp if is_boss else int(active_map.hp)
+	if is_boss:
+		model.scale = Vector3(1.35, 1.4, 1.35)
+		var marker := Label3D.new()
+		marker.text = boss_name.to_upper()
+		marker.font_size = 48
+		marker.pixel_size = 0.008
+		marker.outline_size = 8
+		marker.modulate = Color("#ffad73")
+		marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		body.add_child(marker)
+		marker.position.y = 2.65
+	bots.append({"body": body, "model": model, "hp": hp, "boss": is_boss, "attack": rng.randf_range(0.6, 1.4), "route_time": 0.0, "route": PackedVector3Array(), "seen": false})
+
+func _spawn_boss() -> void:
+	if boss_spawned or not boss_pending or state != "play":
+		return
+	boss_pending = false
+	boss_spawned = true
+	boss_max_hp = int(BOSSES[map_index].hp)
+	boss_hp = boss_max_hp
+	_spawn_bot(true)
+	_notice("BOSS ARRIVAL: " + boss_name.to_upper(), 4.0)
 
 func _update_bots(delta: float) -> void:
 	var ranged: bool = active_map.projectile > 0.0
@@ -468,7 +513,10 @@ func _update_bots(delta: float) -> void:
 		var body: CharacterBody3D = bot.body
 		var offset := player.position - body.position
 		var dist := offset.length()
-		var eye := body.position + Vector3.UP * 1.27
+		var is_boss: bool = bot.boss
+		var reach := float(active_map.reach) + (0.5 if is_boss else 0.0)
+		var attack_damage := int(active_map.damage) + (6 if is_boss else 0)
+		var eye := body.position + Vector3.UP * (1.65 if is_boss else 1.27)
 		var sees := dist < 19 and _ray(eye, player.position + Vector3.UP * 1.08, 1).is_empty()
 		if sees and not bot.seen:
 			bot.attack = maxf(bot.attack, BOT_REACTION)
@@ -485,23 +533,23 @@ func _update_bots(delta: float) -> void:
 				step.y = 0
 				if step.length() > 0.6:
 					break
-		var moving := (not sees or dist > float(active_map.reach)) and step.length_squared() > 0.03
+		var moving := (not sees or dist > reach) and step.length_squared() > 0.03
 		body.velocity = step.normalized() * minf(4.1, float(active_map.speed) + elapsed * 0.009) if moving else Vector3.ZERO
 		body.move_and_slide()
 		if step.length_squared() > 0.01:
 			body.rotation.y = lerp_angle(body.rotation.y, atan2(-step.x, -step.z), 1.0 - exp(-10 * delta))
 		bot.attack -= delta
-		if sees and dist <= (15.0 if ranged else float(active_map.reach)) and bot.attack <= 0:
+		if sees and dist <= (15.0 if ranged else reach) and bot.attack <= 0:
 			if volley_timer > 0:
 				bot.attack = rng.randf_range(0.1, 0.4)
 			else:
 				volley_timer = ENEMY_VOLLEY_GAP
-				bot.attack = rng.randf_range(1.25, 2.25)
+				bot.attack = rng.randf_range(0.85, 1.45) if is_boss else rng.randf_range(1.25, 2.25)
 				if ranged:
-					_bolt(eye, (player.position + Vector3.UP * 1.08 - eye).normalized(), false)
+					_bolt(eye, (player.position + Vector3.UP * 1.08 - eye).normalized(), false, attack_damage)
 				else:
 					_burst(player.position + Vector3.UP * 0.9, active_map.accent, 5)
-					_damage(active_map.damage)
+					_damage(attack_damage)
 					if state != "play":
 						return
 		Models.animate(bot.model, "walk" if moving else "idle", elapsed, 0.7, delta)
@@ -518,30 +566,50 @@ func _update_bolts(delta: float) -> void:
 			if bolt.friendly:
 				_hit_bot(hit.collider)
 			elif hit.collider == player and state == "play":
-				_damage(active_map.damage)
+				_damage(int(bolt.damage))
 		if bolt.life <= 0 or not hit.is_empty():
 			node.queue_free()
 			bolts.remove_at(i)
 		else:
 			node.position = next
+		if state != "play":
+			return
 
 func _hit_bot(body: Object) -> void:
+	if state != "play":
+		return
 	for i in range(bots.size()):
 		var bot := bots[i]
 		if bot.body != body:
 			continue
 		bot.hp -= 1
+		if bot.boss:
+			boss_hp = maxi(0, int(bot.hp))
 		if bot.hp <= 0:
-			score += 100
+			var was_boss: bool = bot.boss
+			score += BOSS_REWARD if was_boss else 100
 			_burst(bot.body.position + Vector3.UP * 0.8, _enemy_tint(), 23)
 			bot.body.queue_free()
 			bots.remove_at(i)
+			if was_boss:
+				_win()
+			elif score >= BOSS_UNLOCK_SCORE and not boss_spawned:
+				boss_pending = true
 		return
+
+func _win() -> void:
+	_set_scope(false)
+	state = "victory"
+	player.velocity = Vector3.ZERO
+	shield.hide()
+	ui.show_page("victory")
 
 func _enemy_tint() -> Color:
 	return PURPLE if active_map.kind == "robot" else active_map.accent
 
 func _damage(amount: int = 12) -> void:
+	if state != "play":
+		return
 	if shield_left > 0 or dash_left > 0 or grace_left > 0:
 		return
 	health = maxi(0, health - amount)
@@ -552,6 +620,38 @@ func _damage(amount: int = 12) -> void:
 		state = "defeat"
 		ui.show_page("defeat")
 
+func _create_med_station(point: Vector3) -> void:
+	var station := Node3D.new()
+	arena.add_child(station)
+	station.position = point
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.67
+	ring.outer_radius = 0.86
+	ring.rings = 16
+	ring.ring_segments = 8
+	var pad := _mesh(ring, MED_TINT)
+	station.add_child(pad)
+	pad.position.y = 0.13
+	var beacon := Node3D.new()
+	station.add_child(beacon)
+	beacon.position.y = 0.85
+	var vertical := _mesh(BoxMesh.new(), MED_TINT)
+	vertical.scale = Vector3(0.23, 0.78, 0.20)
+	beacon.add_child(vertical)
+	var horizontal := _mesh(BoxMesh.new(), MED_TINT)
+	horizontal.scale = Vector3(0.78, 0.23, 0.20)
+	beacon.add_child(horizontal)
+	var label := Label3D.new()
+	label.text = "MED STATION"
+	label.font_size = 36
+	label.pixel_size = 0.009
+	label.outline_size = 8
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = MED_TINT
+	station.add_child(label)
+	label.position.y = 1.38
+	pickups.append({"node": station, "beacon": beacon, "label": label, "pad": pad, "point": point, "delay": 0.0})
+
 func _interact() -> void:
 	var point := _cursor_offset() + player.position
 	var nearest := INF
@@ -559,31 +659,63 @@ func _interact() -> void:
 	for item in pickups:
 		var location: Vector3 = item.point
 		var distance := location.distance_to(point)
-		if item.delay <= 0 and distance < 1.5 and distance < nearest:
+		if distance < 2.0 and distance < nearest:
 			nearest = distance
 			candidate = item
-	if candidate.is_empty():
-		return
-	if player.position.distance_to(candidate.point) > 3.1:
-		_notice("MOVE CLOSER TO THE MED STATION", 1.8)
-	elif not _ray(player.position + Vector3.UP, Vector3(candidate.point) + Vector3.UP, 1).is_empty():
-		_notice("FIND A CLEAR PATH TO THE STATION", 1.8)
-	elif health >= 100:
-		_notice("HEALTH FULL", 1.2)
-	else:
-		health = mini(100, health + 36)
-		candidate.delay = 14.0
-		candidate.node.hide()
-		_burst(candidate.node.position, CYAN, 15)
-		_notice("HEALTH RESTORED", 1.5)
+	if not candidate.is_empty():
+		_try_heal(candidate, true)
+
+func _try_heal(item: Dictionary, announce: bool = false) -> bool:
+	if state != "play" or scoped:
+		return false
+	if item.delay > 0:
+		if announce:
+			_notice("MED STATION RECHARGING", 1.5)
+		return false
+	if player.position.distance_to(item.point) > MED_RANGE:
+		if announce:
+			_notice("MOVE CLOSER TO THE MED STATION", 1.8)
+		return false
+	if player.position.distance_to(item.point) > 0.05 and not _ray(player.position + Vector3.UP, Vector3(item.point) + Vector3.UP, 1).is_empty():
+		if announce:
+			_notice("FIND A CLEAR PATH TO THE STATION", 1.8)
+		return false
+	if health >= 100:
+		if announce:
+			_notice("HEALTH FULL", 1.2)
+		return false
+	var recovered := mini(MED_HEAL, 100 - health)
+	health += recovered
+	item.delay = MED_COOLDOWN
+	_burst(Vector3(item.point) + Vector3.UP * 0.7, MED_TINT, 12)
+	_notice("HEALTH RESTORED +%d" % recovered, 2.0)
+	return true
 
 func _update_pickups(delta: float) -> void:
+	var healed := false
 	for item in pickups:
-		var node: Node3D = item.node
 		item.delay = maxf(0, item.delay - delta)
-		node.visible = item.delay <= 0
-		node.rotation.y = elapsed * 1.7
-		node.position.y = 0.71 + sin(elapsed * 2.8) * 0.11
+		if not healed and health < 100 and not scoped:
+			healed = _try_heal(item)
+		var ready: bool = item.delay <= 0
+		var beacon: Node3D = item.beacon
+		var label: Label3D = item.label
+		beacon.visible = ready
+		beacon.rotation.y = elapsed * 1.2
+		beacon.position.y = 0.85 + sin(elapsed * 2.8) * 0.09
+		label.text = "MED STATION" if ready else "MED %ds" % ceili(item.delay)
+		label.modulate = MED_TINT if ready else Color("#9da8ab")
+		var pad_material := item.pad.material_override as StandardMaterial3D
+		pad_material.emission_energy_multiplier = 0.9 if ready else 0.0
+
+func nearest_med_status() -> String:
+	if not is_instance_valid(player):
+		return ""
+	var nearest := INF
+	for item in pickups:
+		if item.delay <= 0:
+			nearest = minf(nearest, player.position.distance_to(item.point))
+	return "MED STATION  %dm" % roundi(nearest) if nearest < INF else "MED STATIONS RECHARGING"
 
 func _burst(at: Vector3, color: Color, count: int) -> void:
 	var shape := BoxMesh.new()
@@ -658,6 +790,15 @@ func _smoke_test() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_expect(health == 100 and not scoped and overhead.current, "new run and overhead camera")
+	var dressing := district.get_node_or_null("RenaissanceDressing")
+	_expect(is_instance_valid(dressing), "Digital District has Renaissance dressing")
+	if is_instance_valid(dressing):
+		_expect(dressing.get_child_count() == 2 and dressing.get_node_or_null("WindblownOvergrowth") is MeshInstance3D
+			and dressing.get_node_or_null("FoldedStreetLitter") is MeshInstance3D, "dressing is batched into two meshes")
+		_expect(dressing.find_children("*", "CollisionObject3D", true, false).is_empty(), "dressing does not change collision")
+	else:
+		_expect(false, "dressing is batched into two meshes")
+		_expect(false, "dressing does not change collision")
 	var initial := player.position
 	var previous_zoom := map_size
 	_test_mouse(MOUSE_BUTTON_WHEEL_UP, true)
@@ -712,6 +853,8 @@ func _smoke_test() -> void:
 	grace_left = 0
 	_damage()
 	_expect(health == 88, "unshielded damage")
+	for item in pickups:
+		item.delay = MED_COOLDOWN
 	await get_tree().process_frame
 	_click_button("Pause")
 	_expect(state == "pause" and ui.page == "pause", "pause page")
@@ -733,6 +876,40 @@ func _smoke_test() -> void:
 		_expect(loaded_map_index == index and active_map.kind == MAPS[index].kind
 			and district.spawn_points.size() > 0 and not pickups.is_empty()
 			and bots[0].hp == active_map.hp and is_instance_valid(avatar), "deploy and spawn " + str(active_map.faction))
+		_expect(district.get_node_or_null("RenaissanceDressing") == null, "other arena unaffected: " + str(active_map.name))
+	# Exercise the full finite run on all four maps, without relying on manual aim.
+	for index in MAPS.size():
+		map_index = index
+		start()
+		await get_tree().physics_frame
+		var station: Dictionary = pickups.back()
+		player.position = station.point
+		health = 50
+		_update_pickups(0.0)
+		_expect(health == 86 and station.delay > 0.0, "automatic healing: " + str(active_map.name))
+		_update_pickups(0.0)
+		_expect(health == 86, "med cooldown prevents repeated heal: " + str(active_map.name))
+		_update_pickups(MED_COOLDOWN)
+		_expect(health == 100, "med recharges and caps health: " + str(active_map.name))
+		_expect(not boss_spawned and not boss_pending, "boss starts locked: " + str(active_map.name))
+		for kill in range(10):
+			_spawn_bot()
+			var target_body: CharacterBody3D = bots.back().body
+			for hit in range(int(active_map.hp)):
+				_hit_bot(target_body)
+		_expect(score == BOSS_UNLOCK_SCORE and boss_pending and not boss_spawned, "ten kills unlock boss: " + str(active_map.name))
+		_spawn_boss()
+		_spawn_boss()
+		_spawn_bot()
+		_expect(bots.size() == 1 and boss_spawned and boss_hp == boss_max_hp, "one boss and no new minions: " + str(active_map.name))
+		var boss_body: CharacterBody3D = bots[0].body
+		_hit_bot(boss_body)
+		_expect(boss_hp == boss_max_hp - 1 and state == "play", "boss health decreases: " + str(active_map.name))
+		for hit in range(boss_max_hp - 1):
+			_hit_bot(boss_body)
+		_expect(state == "victory" and ui.page == "victory" and score == BOSS_UNLOCK_SCORE + BOSS_REWARD and not scoped, "boss defeat ends run: " + str(active_map.name))
+		start()
+		_expect(state == "play" and score == 0 and not boss_spawned and not boss_pending and boss_hp == 0, "restart clears boss progression: " + str(active_map.name))
 	print("MR.CURSOR smoke: ", "FAIL" if smoke_failed else "PASS")
 	get_tree().quit(1 if smoke_failed else 0)
 

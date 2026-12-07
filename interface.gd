@@ -25,6 +25,9 @@ var location_text: Label
 var ability_text: Label
 var ability_bar: ProgressBar
 var notice_text: Label
+var mission_text: Label
+var mission_bar: ProgressBar
+var med_text: Label
 var page := "menu"
 var settings_back := "menu"
 var settings := ConfigFile.new()
@@ -155,6 +158,16 @@ func _build_hud() -> void:
 	status_text = _label("", 16)
 	status_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mode.add_child(status_text)
+	var mission := _panel(hud, Vector2(0.5, 0), Rect2(-195, 100, 390, 66))
+	mission_text = _label("", 16, Color("#ffbc84"))
+	mission_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mission.add_child(mission_text)
+	mission_bar = _progress(1.0, Color("#ffbc84"))
+	mission.add_child(mission_bar)
+	med_text = _label("", 15, Color("#80f6a4"))
+	hud.add_child(med_text)
+	_pin(med_text, Vector2(1, 1), Rect2(-310, -72, 287, 32))
+	med_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	pause_button = _button("Pause", game.pause_game)
 	hud.add_child(pause_button)
 	_pin(pause_button, Vector2(1, 0), Rect2(-122, 23, 99, 42))
@@ -185,6 +198,16 @@ func refresh() -> void:
 	health_text.text = "VITALS   %03d / 100" % game.health
 	hp_bar.value = game.health
 	score_text.text = "%06d  SCORE" % game.score
+	if game.boss_spawned:
+		mission_text.text = "%s  ·  %d/%d" % [game.boss_name.to_upper(), game.boss_hp, game.boss_max_hp]
+		mission_bar.value = float(game.boss_hp) / maxf(1.0, float(game.boss_max_hp))
+	elif game.boss_pending:
+		mission_text.text = "BOSS INCOMING"
+		mission_bar.value = 1.0
+	else:
+		mission_text.text = "SUMMON BOSS  ·  %d / %d" % [game.score, game.BOSS_UNLOCK_SCORE]
+		mission_bar.value = clampf(float(game.score) / float(game.BOSS_UNLOCK_SCORE), 0.0, 1.0)
+	med_text.text = game.nearest_med_status()
 	var zoom: float = 70.0 / game.scope.fov if game.scoped else 19.0 / game.overhead.size
 	status_text.text = "%s   /   %.1f×" % ["3D SCOPE" if game.scoped else "2D EXPLORATION", zoom]
 	var cooldown: float = game.shield_timer if game.scoped else game.dash_timer
@@ -232,7 +255,7 @@ func show_page(name: String) -> void:
 	menu.add_child(scrim)
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var width := 480.0 if name == "controls" or name == "settings" else 412.0
-	var height := 574.0 if name == "settings" else 420.0 if name == "controls" else 365.0
+	var height := 574.0 if name == "settings" else 485.0 if name == "controls" else 365.0
 	var content := _panel(menu, Vector2(0.5, 0.5), Rect2(-width / 2, -height / 2, width, height))
 	content.add_theme_constant_override("separation", 9)
 	match name:
@@ -258,6 +281,14 @@ func show_page(name: String) -> void:
 			content.add_child(_button("Settings", func(): _open_settings("pause")))
 			content.add_child(_button("Main menu", game.main_menu))
 			content.add_child(_button("Exit game", func(): get_tree().quit()))
+		"victory":
+			content.add_child(_label("MISSION COMPLETE", 30, Color("#80f6a4")))
+			content.add_child(_label(game.boss_name + " defeated", 19, WHITE))
+			content.add_child(_label("%06d score  /  %02d:%02d" % [game.score, int(game.elapsed) / 60, int(game.elapsed) % 60], 20, CYAN))
+			content.add_child(_button("Play again", game.start, true))
+			content.add_child(_button("Choose arena", func(): show_page("maps")))
+			content.add_child(_button("Main menu", game.main_menu))
+			content.add_child(_button("Exit game", func(): get_tree().quit()))
 		"defeat":
 			content.add_child(_label("Signal lost", 38))
 			content.add_child(_label("%06d score" % game.score, 22, CYAN))
@@ -266,7 +297,7 @@ func show_page(name: String) -> void:
 			content.add_child(_button("Exit game", func(): get_tree().quit()))
 		"controls":
 			content.add_child(_label("Controls", 34))
-			for line in ["Move the cursor to walk or run", "Hold right-click to aim in 3D", "Release right-click to return to 2D", "Left-click to interact or fire", "Scroll to change zoom", "Middle-click to dash or shield", "Click Pause in 2D, or use Mouse Back"]:
+			for line in ["Move the cursor to walk or run", "Hold right-click to aim in 3D", "Release right-click to return to 2D", "Left-click to interact or fire", "Approach green med stations in 2D to heal", "Earn 1,000 points, then defeat the boss", "Scroll to change zoom", "Middle-click to dash or shield", "Click Pause in 2D, or use Mouse Back"]:
 				content.add_child(_label(line, 18, MUTED))
 			content.add_child(_button("Back", func(): show_page("menu"), true))
 		"settings":

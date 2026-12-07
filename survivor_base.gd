@@ -1,5 +1,7 @@
 extends RefCounted
 
+const SurvivorMaterials = preload("res://art/survivor_materials.gd")
+
 const Models = preload("res://models.gd")
 
 # The two profile vectors hold shoulder/hip/depth and jaw/cheek/nose proportions.
@@ -34,11 +36,11 @@ static func build(index: int, outfit: Dictionary) -> Node3D:
 	var accent: Color = outfit.accent
 	var skin_color := skin_tone(index)
 	var skin := _material(skin_color)
-	var cloth := _material(jacket)
-	var cloth_edge := _material(jacket.lightened(0.16))
-	var seam := _material(jacket.darkened(0.35))
-	var trouser := _material(pants)
-	var trouser_wear := _material(pants.lightened(0.12))
+	var cloth := SurvivorMaterials.material(jacket, true)
+	var cloth_edge := SurvivorMaterials.material(jacket.lightened(0.16), true)
+	var seam := SurvivorMaterials.material(jacket.darkened(0.35), true)
+	var trouser := SurvivorMaterials.material(pants, true)
+	var trouser_wear := SurvivorMaterials.material(pants.lightened(0.12), true)
 	var leather := _material(pants.darkened(0.46))
 	var sole := _material(Color("#282624"))
 	var metal := _material(Color("#91877b"))
@@ -55,7 +57,7 @@ static func build(index: int, outfit: Dictionary) -> Node3D:
 	_patch(body, Vector3(-0.114 * width, 1.203, -0.114), Vector3(0.127, 0.117, 0.029), cloth_edge).rotation.z = -0.07
 	_patch(body, Vector3(-0.114 * width, 1.244, -0.134), Vector3(0.126, 0.022, 0.013), seam)
 	_patch(body, Vector3(0.127 * width, 1.228, -0.126), Vector3(0.043, 0.023, 0.012), _material(accent.lerp(jacket, 0.50)))
-	_patch(body, Vector3(0.104 * width, 1.078, -0.11), Vector3(0.051, 0.076, 0.015), _material(jacket.darkened(0.14))).rotation.z = -0.27
+	_patch(body, Vector3(0.104 * width, 1.078, -0.11), Vector3(0.051, 0.076, 0.015), SurvivorMaterials.material(jacket.darkened(0.14), true)).rotation.z = -0.27
 
 	var head := _joint(body, "Head", Vector3(0, 1.46, 0))
 	var face := _joint(head, "Face", Vector3.ZERO)
@@ -70,7 +72,7 @@ static func build(index: int, outfit: Dictionary) -> Node3D:
 		sleeve.rotation = Vector3(0.036, 0, side * 0.122)
 		var wrist := _wrap(arm, Vector3(side * 0.050, -0.378, -0.006), Vector3(0.096 * width, 0.039, 0.105), 1.0, 0.94, cloth)
 		wrist.rotation.z = side * 0.122
-		_patch(arm, Vector3(side * 0.034, -0.215, 0.059), Vector3(0.056, 0.087, 0.014), _material(jacket.darkened(0.16)))
+		_patch(arm, Vector3(side * 0.034, -0.215, 0.059), Vector3(0.056, 0.087, 0.014), SurvivorMaterials.material(jacket.darkened(0.16), true))
 		_oval(arm, Vector3(side * 0.055, -0.432, -0.012), Vector3(0.090, 0.109, 0.085), skin)
 		_oval(arm, Vector3(side * 0.036, -0.449, -0.050), Vector3(0.039, 0.060, 0.045), skin)
 
@@ -196,10 +198,7 @@ static func _joint(parent: Node3D, label: String, at: Vector3) -> Node3D:
 
 
 static func _material(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.91
-	return material
+	return SurvivorMaterials.material(color)
 
 
 static func _oval(parent: Node3D, at: Vector3, dimensions: Vector3, material: Material) -> MeshInstance3D:
